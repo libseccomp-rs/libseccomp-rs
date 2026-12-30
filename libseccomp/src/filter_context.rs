@@ -47,7 +47,7 @@ impl ScmpFilterContext {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn new(default_action: ScmpAction) -> Result<Self> {
-        let ctx_ptr = unsafe { seccomp_init(default_action.to_sys()) };
+        let ctx_ptr = unsafe { seccomp_init(default_action.to_sys()?) };
         let ctx = NonNull::new(ctx_ptr)
             .ok_or_else(|| SeccompError::with_msg("Could not create new filter"))?;
 
@@ -294,7 +294,7 @@ impl ScmpFilterContext {
         cvt(unsafe {
             seccomp_rule_add_array(
                 self.ctx.as_ptr(),
-                action.to_sys(),
+                action.to_sys()?,
                 syscall.into().to_sys(),
                 comparators.len() as u32,
                 comparators.as_ptr().cast::<scmp_arg_cmp>(),
@@ -383,7 +383,7 @@ impl ScmpFilterContext {
         cvt(unsafe {
             seccomp_rule_add_exact_array(
                 self.ctx.as_ptr(),
-                action.to_sys(),
+                action.to_sys()?,
                 syscall.into().to_sys(),
                 comparators.len() as u32,
                 comparators.as_ptr().cast::<scmp_arg_cmp>(),
@@ -847,7 +847,7 @@ impl ScmpFilterContext {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn set_act_badarch(&mut self, action: ScmpAction) -> Result<&mut Self> {
-        self.set_filter_attr(ScmpFilterAttr::ActBadArch, action.to_sys())
+        self.set_filter_attr(ScmpFilterAttr::ActBadArch, action.to_sys()?)
     }
 
     /// Sets the state of the [`ScmpFilterAttr::CtlNnp`] attribute which will be applied
@@ -1217,7 +1217,7 @@ impl ScmpFilterContext {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn reset(&mut self, action: ScmpAction) -> Result<()> {
-        cvt(unsafe { seccomp_reset(self.ctx.as_ptr(), action.to_sys()) })
+        cvt(unsafe { seccomp_reset(self.ctx.as_ptr(), action.to_sys()?) })
     }
 
     /// Gets a raw pointer of a seccomp filter.

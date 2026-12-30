@@ -511,3 +511,18 @@ fn test_rule_add_exact_array_load() {
         -111
     );
 }
+
+#[test]
+fn test_out_of_range_errno_rejected() {
+    assert!(ScmpFilterContext::new(ScmpAction::Errno(-1)).is_err());
+    assert!(ScmpFilterContext::new(ScmpAction::Errno(i32::from(u16::MAX) + 1)).is_err());
+
+    let mut ctx = ScmpFilterContext::new(ScmpAction::Allow).unwrap();
+    let syscall = ScmpSyscall::from_name("dup3").unwrap();
+    assert!(ctx.add_rule(ScmpAction::Errno(-1), syscall).is_err());
+    assert!(ctx
+        .add_rule_exact(ScmpAction::Errno(65536), syscall)
+        .is_err());
+    assert!(ctx.set_act_badarch(ScmpAction::Errno(-1)).is_err());
+    assert!(ctx.reset(ScmpAction::Errno(65536)).is_err());
+}

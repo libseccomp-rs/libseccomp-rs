@@ -34,17 +34,17 @@ pub enum ScmpAction {
 }
 
 impl ScmpAction {
-    pub(crate) fn to_sys(self) -> u32 {
-        match self {
+    pub(crate) fn to_sys(self) -> Result<u32> {
+        Ok(match self {
             Self::KillProcess => SCMP_ACT_KILL_PROCESS,
             Self::KillThread => SCMP_ACT_KILL_THREAD,
             Self::Trap => SCMP_ACT_TRAP,
             Self::Notify => SCMP_ACT_NOTIFY,
-            Self::Errno(x) => SCMP_ACT_ERRNO(x as u16),
+            Self::Errno(x) => SCMP_ACT_ERRNO(u16::try_from(x)?),
             Self::Trace(x) => SCMP_ACT_TRACE(x),
             Self::Log => SCMP_ACT_LOG,
             Self::Allow => SCMP_ACT_ALLOW,
-        }
+        })
     }
 
     pub(crate) fn from_sys(val: u32) -> Result<Self> {
@@ -73,8 +73,8 @@ impl ScmpAction {
     ///
     /// # Errors
     ///
-    /// If an invalid action is specified or a value on `"SCMP_ACT_TRACE"` is not in the
-    /// range from 0 to `u16::MAX`, an error will be returned.
+    /// If an invalid action is specified or a value on `"SCMP_ACT_ERRNO"` or `"SCMP_ACT_TRACE"`
+    /// is not in the range from 0 to `u16::MAX`, an error will be returned.
     pub fn from_str(action: &str, val: Option<i32>) -> Result<Self> {
         match action {
             "SCMP_ACT_KILL_PROCESS" => Ok(Self::KillProcess),
@@ -82,7 +82,10 @@ impl ScmpAction {
             "SCMP_ACT_TRAP" => Ok(Self::Trap),
             "SCMP_ACT_NOTIFY" => Ok(Self::Notify),
             "SCMP_ACT_ERRNO" => match val {
-                Some(v) => Ok(Self::Errno(v)),
+                Some(v) => {
+                    let _: u16 = v.try_into()?;
+                    Ok(Self::Errno(v))
+                }
                 None => Err(SeccompError::new(Common(
                     "Missing an errno value of SCMP_ACT_ERRNO in ScmpAction::from_str".into(),
                 ))),
@@ -121,19 +124,34 @@ mod tests {
         for data in test_data {
             if data.0 == "SCMP_ACT_ERRNO" || data.0 == "SCMP_ACT_TRACE" {
                 assert_eq!(
-                    ScmpAction::from_sys(ScmpAction::from_str(data.0, Some(10)).unwrap().to_sys())
-                        .unwrap(),
+                    ScmpAction::from_sys(
+                        ScmpAction::from_str(data.0, Some(10))
+                            .unwrap()
+                            .to_sys()
+                            .unwrap(),
+                    )
+                    .unwrap(),
                     data.1
                 );
             } else {
                 assert_eq!(
-                    ScmpAction::from_sys(ScmpAction::from_str(data.0, None).unwrap().to_sys())
-                        .unwrap(),
+                    ScmpAction::from_sys(
+                        ScmpAction::from_str(data.0, None)
+                            .unwrap()
+                            .to_sys()
+                            .unwrap(),
+                    )
+                    .unwrap(),
                     data.1
                 );
             }
         }
         assert!(ScmpAction::from_str("SCMP_ACT_ERRNO", None).is_err());
+        assert!(ScmpAction::from_str("SCMP_ACT_ERRNO", Some(-1)).is_err());
+        assert!(ScmpAction::from_str("SCMP_ACT_ERRNO", Some(i32::from(u16::MAX) + 1)).is_err());
+        assert!(ScmpAction::Errno(-1).to_sys().is_err());
+        assert!(ScmpAction::Errno(65536).to_sys().is_err());
+        assert!(ScmpAction::Errno(0).to_sys().is_ok());
         assert!(ScmpAction::from_str("SCMP_ACT_TRACE", None).is_err());
         assert!(ScmpAction::from_str("SCMP_INVALID_FLAG", None).is_err());
         assert!(ScmpAction::from_sys(0x00010000).is_err());
